@@ -1,0 +1,320 @@
+<template>
+  <q-layout view="lHh Lpr lFf" class="wechat-layout">
+    <!-- 顶部导航栏 -->
+    <q-header class="header-bar">
+      <q-toolbar class="toolbar-content">
+        <q-toolbar-title class="page-title">
+          {{ currentPageTitle }}
+        </q-toolbar-title>
+
+        <!-- 右上角功能按钮 -->
+        <div class="header-actions">
+          <q-btn
+            flat
+            round
+            icon="add"
+            @click="handleAdd"
+            class="add-btn"
+            size="md"
+          />
+          <q-btn-dropdown
+            flat
+            round
+            icon="more_vert"
+            class="more-btn"
+            size="md"
+          >
+            <q-list class="dropdown-menu">
+              <q-item clickable v-close-popup @click="exportData" class="menu-item">
+                <q-item-section avatar>
+                  <q-icon name="download" color="grey-7" />
+                </q-item-section>
+                <q-item-section>
+                  <q-item-label class="menu-text">导出数据</q-item-label>
+                </q-item-section>
+              </q-item>
+
+              <q-item clickable v-close-popup @click="triggerImport" class="menu-item">
+                <q-item-section avatar>
+                  <q-icon name="upload" color="grey-7" />
+                </q-item-section>
+                <q-item-section>
+                  <q-item-label class="menu-text">导入数据</q-item-label>
+                </q-item-section>
+              </q-item>
+            </q-list>
+          </q-btn-dropdown>
+        </div>
+      </q-toolbar>
+    </q-header>
+
+    <!-- 主内容区域 -->
+    <q-page-container class="main-container">
+      <router-view @add-item="handleAdd" />
+    </q-page-container>
+
+    <!-- 底部TabBar -->
+    <q-footer class="footer-bar">
+      <div class="tab-container">
+        <div
+          v-for="tab in tabs"
+          :key="tab.name"
+          :class="['tab-item', { 'tab-active': currentTab === tab.name }]"
+          @click="navigateToTab(tab.path)"
+        >
+          <q-icon
+            :name="tab.icon"
+            :class="['tab-icon', { 'tab-icon-active': currentTab === tab.name }]"
+          />
+          <div :class="['tab-label', { 'tab-label-active': currentTab === tab.name }]">
+            {{ tab.label }}
+          </div>
+        </div>
+      </div>
+    </q-footer>
+
+    <!-- 隐藏的文件输入 -->
+    <input
+      ref="fileInput"
+      type="file"
+      accept=".json"
+      style="display: none"
+      @change="handleImport"
+    />
+  </q-layout>
+</template>
+
+<script>
+import { defineComponent, ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { DataManager } from '../utils/dataManager'
+import { useQuasar } from 'quasar'
+
+export default defineComponent({
+  name: 'MainLayout',
+  setup() {
+    const route = useRoute()
+    const router = useRouter()
+    const $q = useQuasar()
+    const fileInput = ref(null)
+
+    const currentTab = ref('diary')
+
+    // Tab配置
+    const tabs = [
+      { name: 'diary', label: '日记', icon: 'edit_note', path: '/diary' },
+      { name: 'media', label: '影音书', icon: 'movie', path: '/media' },
+      { name: 'wish', label: '愿望', icon: 'star', path: '/wish' },
+      { name: 'anniversary', label: '纪念日', icon: 'favorite', path: '/anniversary' }
+    ]
+
+    // 根据当前路由设置标题
+    const currentPageTitle = computed(() => {
+      return route.meta?.title || 'LoveLog'
+    })
+
+    // 监听路由变化，更新当前tab
+    watch(() => route.path, (newPath) => {
+      if (newPath.includes('/diary')) currentTab.value = 'diary'
+      else if (newPath.includes('/media')) currentTab.value = 'media'
+      else if (newPath.includes('/wish')) currentTab.value = 'wish'
+      else if (newPath.includes('/anniversary')) currentTab.value = 'anniversary'
+    }, { immediate: true })
+
+    // Tab导航
+    const navigateToTab = (path) => {
+      router.push(path)
+    }
+
+    // 处理添加按钮点击
+    const handleAdd = () => {
+      window.dispatchEvent(new CustomEvent('add-item'))
+    }
+
+    // 导出数据
+    const exportData = () => {
+      try {
+        DataManager.exportData()
+        $q.notify({
+          type: 'positive',
+          message: '数据导出成功',
+          position: 'top'
+        })
+      } catch (error) {
+        $q.notify({
+          type: 'negative',
+          message: '导出失败: ' + error.message,
+          position: 'top'
+        })
+      }
+    }
+
+    // 触发导入
+    const triggerImport = () => {
+      fileInput.value?.click()
+    }
+
+    // 处理导入
+    const handleImport = async (event) => {
+      const file = event.target.files[0]
+      if (!file) return
+
+      try {
+        await DataManager.importData(file)
+        $q.notify({
+          type: 'positive',
+          message: '数据导入成功，请刷新页面查看',
+          position: 'top'
+        })
+        event.target.value = ''
+        window.location.reload()
+      } catch (error) {
+        $q.notify({
+          type: 'negative',
+          message: '导入失败: ' + error.message,
+          position: 'top'
+        })
+        event.target.value = ''
+      }
+    }
+
+    return {
+      currentTab,
+      currentPageTitle,
+      tabs,
+      fileInput,
+      navigateToTab,
+      handleAdd,
+      exportData,
+      triggerImport,
+      handleImport
+    }
+  }
+})
+</script>
+
+<style scoped>
+.wechat-layout {
+  background-color: #f7f7f7;
+}
+
+/* 顶部导航栏 */
+.header-bar {
+  background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.toolbar-content {
+  padding: 0 16px;
+  min-height: 56px;
+}
+
+.page-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: white;
+  text-align: center;
+  flex: 1;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.add-btn, .more-btn {
+  color: white;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 20px;
+}
+
+.add-btn:hover, .more-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* 下拉菜单 */
+.dropdown-menu {
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+}
+
+.menu-item {
+  padding: 12px 16px;
+  transition: background-color 0.2s;
+}
+
+.menu-item:hover {
+  background-color: #f5f5f5;
+}
+
+.menu-text {
+  font-size: 14px;
+  color: #333;
+}
+
+/* 主内容区域 */
+.main-container {
+  background-color: #f7f7f7;
+  padding-bottom: 80px; /* 为底部TabBar留出空间 */
+}
+
+/* 底部TabBar */
+.footer-bar {
+  background: white;
+  border-top: 1px solid #e5e5e5;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.tab-container {
+  display: flex;
+  height: 60px;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 8px;
+}
+
+.tab-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  padding: 8px 4px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border-radius: 8px;
+}
+
+.tab-item:hover {
+  background-color: #f5f5f5;
+}
+
+.tab-icon {
+  font-size: 22px;
+  color: #999;
+  transition: color 0.2s ease;
+  margin-bottom: 2px;
+}
+
+.tab-icon-active {
+  color: #ff9a9e;
+}
+
+.tab-label {
+  font-size: 11px;
+  color: #999;
+  font-weight: 400;
+  transition: color 0.2s ease;
+}
+
+.tab-label-active {
+  color: #ff9a9e;
+  font-weight: 500;
+}
+
+.tab-active {
+  background-color: rgba(255, 154, 158, 0.1);
+}
+</style>
